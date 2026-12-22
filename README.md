@@ -78,8 +78,8 @@ docker load -i images.tar
 
 ## 4. Configure Griffeye Advanced
 
-> **Not yet confirmed.** This has not been tested with Griffeye. The Admin Guide (26.8) shows the URL without a key name,
-> so `"Url"` is an assumption based on its Web Map Service example.
+The setting below is confirmed working with Griffeye Advanced. It includes a `"Url"` key name, which is missing from the
+OpenStreetMap example in the Admin Guide (26.8).
 
 Back up `C:\ProgramData\Magnet Forensics\Magnet Griffeye\Data\config.json`, then add this as a top-level section:
 
@@ -88,6 +88,9 @@ Back up `C:\ProgramData\Magnet Forensics\Magnet Griffeye\Data\config.json`, then
   "Url": "http://VM-ADDRESS/{1}/{2}/{3}.png"
 }
 ```
+
+Type `{1}/{2}/{3}` exactly as shown; Griffeye fills in the zoom and tile numbers. Separate the section from its neighbours
+with a comma, then restart Griffeye and open the Map view.
 
 To see what Griffeye requests, run `docker compose -f server/docker-compose.yml logs -f nginx`.
 
