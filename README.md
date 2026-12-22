@@ -7,12 +7,15 @@ This is an independent project. It is not affiliated with or supported by Magnet
 
 ## How it works
 
-Run the server in a small Linux virtual machine on any Windows PC or server. Prepare the VM while it has internet access,
-then export it and import it on the offline network. Docker and the map are already inside, so nothing is installed offline.
+You build the map on a computer with internet access, then move it to the offline network. There are two ways to do that:
 
-If you already have a Linux machine with Docker, `curl` and `unzip`, skip to step 1.
+| | Option A: Virtual machine | Option B: Docker package |
+|---|---|---|
+| **What you copy** | A whole VM, with Docker and the map inside | A folder with the Docker images, map and settings |
+| **Offline machine needs** | VMware, VirtualBox or Hyper-V | Docker already installed (Linux or Windows) |
+| **Follow** | Prepare the VM, then steps 1, 2, 3A and 4 | Prepare a Docker machine, then steps 1, 2, 3B and 4 |
 
-## Prepare the VM (online)
+## Option A: Prepare the VM (online)
 
 1. Create a VM in VMware Workstation, VirtualBox or Hyper-V. Suggested: 4 CPUs, 8 GB memory and an 80 GB dynamic disk. Large
    countries need more; allow at least 10 times the size of the region's `.osm.pbf` download, plus 15 GB.
@@ -27,6 +30,28 @@ cd griffeye-offline-map-server
 ```
 
 Members of the `docker` group effectively have root access to the VM.
+
+## Option B: Prepare a Docker machine (online)
+
+Allow free disk space of at least 10 times the size of your region's `.osm.pbf` download, plus 15 GB.
+
+**Linux (Ubuntu):** use the commands in step 3 of Option A.
+
+**Windows:** the build scripts run inside WSL2, the Linux environment built into Windows.
+
+1. In PowerShell as administrator, run `wsl --install -d Ubuntu`, then restart if asked.
+2. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/). In **Settings > Resources > WSL integration**,
+   turn on Ubuntu. Check Docker's licence terms, as some organisations need a paid subscription.
+3. Open **Ubuntu** from the Start menu and run:
+
+```bash
+sudo apt update && sudo apt install -y curl unzip git
+cd ~
+git clone https://github.com/askclees/griffeye-offline-map-server.git
+cd griffeye-offline-map-server
+```
+
+Keep the project in the Ubuntu home folder, as builds under `/mnt/c` are much slower. Run steps 1 and 2 in this window too.
 
 ## 1. Build the map (online)
 
@@ -51,7 +76,7 @@ Open `http://localhost/` and enter coordinates you know. The red marker should b
 
 The server starts again by itself whenever the VM boots.
 
-## 3. Move it to the offline network
+## 3A. Move the VM to the offline network
 
 1. Free up space with `rm -rf build`, then shut the VM down.
 2. Export it:
@@ -65,16 +90,66 @@ The server starts again by itself whenever the VM boots.
    - **One standalone PC:** a host-only adapter in VMware or VirtualBox (an internal switch in Hyper-V).
 5. From a Griffeye PC, open `http://VM-ADDRESS/` to check it.
 
-### Without moving a VM
+## 3B. Move the Docker package to the offline network
 
-If the offline side already has a Linux machine with Docker, Docker Compose and `curl`, run `./package.sh` and copy
-`dist/offline-maps/` across. Then, in that folder:
+The images contain only the server software. The map is a separate file, so the package keeps them together.
+
+### Create the package (online)
 
 ```bash
-sha256sum -c --quiet SHA256SUMS
-docker load -i images.tar
-./start.sh
+./package.sh
 ```
+
+This creates `dist/offline-maps/`:
+
+| Item | Contents |
+|---|---|
+| `images.tar` | The Docker images for TileServer GL and nginx |
+| `data/` | Your map |
+| `server/` | Settings, map style and fonts |
+| `start.sh` | Start script for Linux |
+| `SHA256SUMS` | Checksums, to confirm that everything copied correctly |
+
+On Windows, run `explorer.exe dist` in the Ubuntu window to open the folder in File Explorer.
+
+Copy the whole `offline-maps` folder through your approved transfer process. A package made on Linux works on Windows and
+the other way round, but both computers need the same processor type (normally 64-bit Intel/AMD).
+
+### Start it on offline Linux
+
+Docker, Docker Compose and `curl` must already be installed. In the `offline-maps` folder:
+
+```bash
+sha256sum -c --quiet SHA256SUMS     # no output means every file is intact
+docker load -i images.tar
+bash start.sh
+```
+
+### Start it on offline Windows
+
+Docker Desktop must already be installed, running and using Linux containers (the default). Copy the folder to a local
+drive, such as `C:\offline-maps`, then in PowerShell:
+
+```powershell
+cd C:\offline-maps
+
+# Check the files. No output means every file is intact.
+Get-Content SHA256SUMS | ForEach-Object {
+  $hash, $file = $_ -split '  ', 2
+  if ((Get-FileHash -LiteralPath $file).Hash -ne $hash) { "FAILED: $file" }
+}
+
+docker load -i images.tar
+docker compose -f server/docker-compose.yml down -v
+docker compose -f server/docker-compose.yml up -d
+```
+
+Wait a few seconds, then open `http://localhost/`. If port 80 is in use, run `$env:MAP_PORT = 8080` before the `up` command
+and open `http://localhost:8080/`.
+
+- **Other PCs:** to let them connect, allow the port through Windows Firewall, in PowerShell as administrator:
+  `New-NetFirewallRule -DisplayName "Offline maps" -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow`
+- **After a reboot:** the server returns when Docker Desktop starts, so set Docker Desktop to start when you sign in.
 
 ## 4. Configure Griffeye Advanced
 
@@ -85,10 +160,11 @@ Back up `C:\ProgramData\Magnet Forensics\Magnet Griffeye\Data\config.json`, then
 
 ```json
 "OpenStreetMap": {
-  "Url": "http://VM-ADDRESS/{1}/{2}/{3}.png"
+  "Url": "http://SERVER-ADDRESS/{1}/{2}/{3}.png"
 }
 ```
 
+Replace `SERVER-ADDRESS` with the address of the VM or Docker machine, or `localhost` if Griffeye runs on the same PC. 
 Type `{1}/{2}/{3}` exactly as shown; Griffeye fills in the zoom and tile numbers. Separate the section from its neighbours
 with a comma, then restart Griffeye and open the Map view.
 
@@ -97,6 +173,8 @@ To see what Griffeye requests, run `docker compose -f server/docker-compose.yml 
 ## Updating
 
 Run `./build.sh` again for the newest data, then `./start.sh`, which also clears old cached tiles.
+
+To update an offline Docker machine, run `./package.sh` again, copy the new folder across and repeat step 3B.
 
 ## Limits
 
