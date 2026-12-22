@@ -1,0 +1,7 @@
+{
+  "options": {
+    "paths": { "root": "/data", "fonts": "fonts", "sprites": "styles", "styles": "styles", "mbtiles": "/mbtiles" }
+  },
+  "styles": { "map": { "style": "bright/style.json" } },
+  "data": { "map": { "mbtiles": "map.mbtiles" } }
+}

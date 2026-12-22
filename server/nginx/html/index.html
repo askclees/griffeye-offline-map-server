@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><title>Offline map server test</title>
+<style>
+body{font:15px system-ui,sans-serif;margin:16px}form{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+input{width:8em}#m{position:relative;width:768px;height:512px;max-width:100%;overflow:hidden;background:#ddd}
+#m img{position:absolute;width:256px;height:256px}#p{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-9px;border:2px solid #fff;border-radius:50%;background:#d00;z-index:1}
+</style>
+<h1>Offline map server test</h1>
+<form id="f"><label>Latitude <input id="lat" value="0"></label><label>Longitude <input id="lon" value="0"></label>
+<label>Zoom <input id="z" type="number" min="0" max="19" value="2"></label><button>Show</button></form>
+<div id="m"></div><p id="s"></p><p>Map data <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>, <a href="https://openmaptiles.org/">© OpenMapTiles</a></p>
+<script>
+const $=i=>document.getElementById(i);
+function draw(e){if(e)e.preventDefault();const z=+$('z').value,n=2**z,r=$('lat').value*Math.PI/180;
+const X=(+$('lon').value+180)/360*n*256,Y=(1-Math.asinh(Math.tan(r))/Math.PI)/2*n*256,m=$('m'),w=m.clientWidth/2,h=m.clientHeight/2;
+m.innerHTML='<div id="p"></div>';let ok=0,bad=0;const st=()=>$('s').textContent=`Tiles loaded: ${ok}, failed: ${bad}`;st();
+for(let x=Math.floor((X-w)/256);x*256<X+w;x++)for(let y=Math.floor((Y-h)/256);y*256<Y+h;y++){if(x<0||y<0||x>=n||y>=n)continue;
+const i=new Image();i.onload=()=>{ok++;st()};i.onerror=()=>{bad++;st()};i.alt='';i.style.left=x*256-X+w+'px';i.style.top=y*256-Y+h+'px';i.src=`/${z}/${x}/${y}.png`;m.append(i)}}
+$('f').onsubmit=draw;
+fetch('/map.json').then(r=>r.json()).then(j=>{if(j.center){$('lon').value=j.center[0];$('lat').value=j.center[1];$('z').value=Math.round(j.center[2])}}).catch(()=>{}).finally(()=>draw());
+</script></html>

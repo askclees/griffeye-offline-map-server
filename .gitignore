@@ -1,0 +1,6 @@
+/build/
+/data/
+/dist/
+/server/tileserver/fonts/
+*.pdf
+.env
